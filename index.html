@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ableitungs-Match</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body { margin:0; padding:24px 14px; background:#edf2f9; color:#18253d; font-family:system-ui,sans-serif; }
+  main { max-width:860px; margin:auto; background:#fff; border-radius:18px; padding:clamp(18px,4vw,32px); box-shadow:0 10px 30px #1b355018; }
+  h1 { margin:0 0 6px; font-size:1.8rem; }
+  p.intro { margin:0 0 14px; color:#59677d; line-height:1.5; }
+  .rules { background:#f4f7fc; border:1px solid #dce4ef; border-radius:12px; padding:10px 14px; margin-bottom:16px; font-size:.95rem; }
+  .rules span { display:inline-block; margin:3px 14px 3px 0; }
+  .top { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px; }
+  .score { background:#eaf0ff; color:#1f459f; padding:8px 14px; border-radius:999px; font-weight:700; }
+  .cols { display:grid; grid-template-columns:1fr 1fr; gap:10px 24px; }
+  h2 { font-size:1rem; margin:0 0 4px; color:#59677d; }
+  .card { width:100%; display:flex; align-items:center; gap:10px; min-height:52px; margin-bottom:8px; padding:8px 12px; border:2px solid #dce4ef; border-radius:12px; background:#fff; cursor:pointer; font-size:1rem; text-align:left; }
+  .card:hover { border-color:#2855c7; }
+  .card.sel { border-color:#2855c7; background:#eaf0ff; box-shadow:0 0 0 3px #2855c733; }
+  .badge { min-width:24px; height:24px; border-radius:50%; background:#2855c7; color:#fff; font-size:.8rem; font-weight:700; display:none; align-items:center; justify-content:center; }
+  .card.paired .badge { display:flex; }
+  .card.ok { border-color:#176b43; background:#e8f6ee; }
+  .card.bad { border-color:#a62c35; background:#fdecee; }
+  .btns { margin-top:14px; display:flex; gap:10px; flex-wrap:wrap; }
+  button.act { padding:11px 20px; border:0; border-radius:10px; font-size:1rem; font-weight:700; cursor:pointer; background:#2855c7; color:#fff; }
+  button.act.sec { background:#e3e9f4; color:#18253d; }
+  button.act:disabled { opacity:.4; cursor:not-allowed; }
+  #msg { margin-top:14px; font-weight:600; min-height:1.4em; }
+  @media (max-width:560px){ .cols{grid-template-columns:1fr;} }
+</style>
+</head>
+<body>
+<main>
+  <h1>Ableitungs-Match</h1>
+  <p class="intro">Klicke links eine Funktion an und danach rechts ihre Ableitung. Ein Klick auf ein bereits zugeordnetes Feld löst die Zuordnung wieder.</p>
+  <div class="rules" id="rules"></div>
+  <div class="top"><div class="score" id="score">Zugeordnet: 0 / 10</div></div>
+  <div class="cols">
+    <div><h2>Funktion f(x)</h2><div id="left"></div></div>
+    <div><h2>Ableitung f′(x)</h2><div id="right"></div></div>
+  </div>
+  <div class="btns">
+    <button class="act" id="check" disabled>Prüfen</button>
+    <button class="act sec" id="reset">Neu mischen</button>
+  </div>
+  <div id="msg"></div>
+</main>
+<script>
+const data = [
+  ["x^2","2x"],
+  ["3x^2","6x"],
+  ["x^3+x","3x^2+1"],
+  ["2x^3-4x","6x^2-4"],
+  ["x^4","4x^3"],
+  ["5x","5"],
+  ["x^2+3x-7","2x+3"],
+  ["\\tfrac12x^4","2x^3"],
+  ["x^5-x^3","5x^4-3x^2"],
+  ["4x^3+2x^2+x","12x^2+4x+1"]
+];
+const rules = [
+  ["Potenzregel","(x^n)'=n\\cdot x^{n-1}"],
+  ["Faktorregel","(c\\cdot f)'=c\\cdot f'"],
+  ["Summenregel","(f+g)'=f'+g'"]
+];
+const tex = (s,el)=>katex.render(s,el,{throwOnError:false});
+document.getElementById('rules').innerHTML = rules.map(r=>`<span><b>${r[0]}:</b> <i data-t="${r[1]}"></i></span>`).join('');
+document.querySelectorAll('#rules i').forEach(e=>tex(e.dataset.t,e));
+
+let pairs, selL, order, locked;
+const L = document.getElementById('left'), R = document.getElementById('right');
+const shuffle = a => { a=a.slice(); for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; };
+
+function init(){
+  pairs = {}; selL = null; locked = false;
+  order = shuffle(data.map((_,i)=>i));
+  L.innerHTML=''; R.innerHTML='';
+  data.forEach((d,i)=>{
+    L.appendChild(mk('l',i,"f(x)="+d[0]));
+  });
+  order.forEach(i=>R.appendChild(mk('r',i,"f'(x)="+data[i][1])));
+  document.getElementById('msg').textContent='';
+  update();
+}
+function mk(side,i,t){
+  const b=document.createElement('button');
+  b.className='card'; b.dataset.side=side; b.dataset.i=i;
+  b.innerHTML='<span class="badge"></span><span class="t"></span>';
+  tex(t,b.querySelector('.t'));
+  b.onclick=()=>click(side,i);
+  return b;
+}
+function click(side,i){
+  if(locked) return;
+  if(side==='l'){
+    if(i in pairs){ delete pairs[i]; selL=null; }
+    else selL = (selL===i)?null:i;
+  } else {
+    const owner = Object.keys(pairs).find(k=>pairs[k]===i);
+    if(owner!==undefined){ delete pairs[owner]; }
+    else if(selL!==null){ pairs[selL]=i; selL=null; }
+  }
+  update();
+}
+function update(){
+  const keys = Object.keys(pairs);
+  const num = {};
+  keys.forEach((k,n)=>{ num['l'+k]=n+1; num['r'+pairs[k]]=n+1; });
+  document.querySelectorAll('.card').forEach(c=>{
+    const key=c.dataset.side+c.dataset.i;
+    c.classList.toggle('paired', key in num);
+    c.classList.toggle('sel', c.dataset.side==='l' && +c.dataset.i===selL);
+    c.querySelector('.badge').textContent = num[key]||'';
+    if(!locked) c.classList.remove('ok','bad');
+  });
+  document.getElementById('score').textContent = `Zugeordnet: ${keys.length} / 10`;
+  document.getElementById('check').disabled = keys.length<10;
+}
+document.getElementById('check').onclick=()=>{
+  locked=true; let ok=0;
+  Object.keys(pairs).forEach(k=>{
+    const good = +k===pairs[k]; if(good) ok++;
+    document.querySelector(`.card[data-side=l][data-i="${k}"]`).classList.add(good?'ok':'bad');
+    document.querySelector(`.card[data-side=r][data-i="${pairs[k]}"]`).classList.add(good?'ok':'bad');
+  });
+  const m=document.getElementById('msg');
+  m.style.color = ok===10?'#176b43':'#a62c35';
+  m.textContent = ok===10 ? 'Perfekt! Alle 10 Zuordnungen sind richtig. 🎉' : `${ok} von 10 richtig. Klicke auf „Neu mischen", um es noch einmal zu versuchen.`;
+};
+document.getElementById('reset').onclick=init;
+init();
+</script>
+</body>
+</html>
